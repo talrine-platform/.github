@@ -77,6 +77,14 @@ Talrine 组织级公开默认配置、社区健康文件、可复用安全/质�
 | `reusable-security-baseline.yml` | 所有仓库 PR / 周巡检 | SHA-256 校验 `actionlint 1.7.12`、已跟踪高置信度凭据/私钥扫描、轻量确定性 SAST（`WF/JS/GO/DK`）、可选 `npm`/`pnpm`/`go`/`cargo` 依赖审计 |
 | `reusable-stack-guard.yml` | 所有仓库 PR / 主线 | 组织唯一技术栈硬门禁：`strict` 模式强制 Rust + React/Vite/Tailwind/pnpm/Biome + 版本矩阵 + Rust `deny` 红线；`legacy` 模式放行存量但禁止新增非批准栈或混用 lockfile |
 
+### Rust 作业的执行环境
+
+`reusable-rust-quality.yml` 沿用调用方选择的 Runner 和检查项。预装 rustup 时按 `toolchain`、仓库工具链文件、stable 的顺序选择版本。只有原生执行会复用 Cargo 构建缓存。
+
+Linux x64 上没有 rustup 时，格式检查、Clippy 和测试共用一个按摘要固定的 `rust:1.100.1-slim-trixie` 容器。Runner 需要 Docker，且 Docker 服务须能按相同路径读取检出目录。源码只读，编译产物和工具位于作业容器中。容器不挂载 Docker socket。需要额外系统库、写入源码或启动服务的项目应选择具备相应工具的原生环境。
+
+仅开启 `run_audit` 时，无 rustup 的 Linux x64 环境只下载 Cargo 1.100.1 和 cargo-audit 0.23.0，校验 SHA-256 后运行。依赖审计要求能访问 RustSec 和 crates.io，索引检查失败会使作业失败。
+
 ### 调用示例（Rust + Next.js 混合仓库）
 
 ```yaml
