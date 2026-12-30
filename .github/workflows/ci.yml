@@ -62,3 +62,6 @@ jobs:
 
       - name: Run tech stack guard unit tests
         run: node --test scripts/check-tech-stack.test.mjs
+
+      - name: Test Rust workflow execution paths
+        run: node --test scripts/rust-quality.test.mts
