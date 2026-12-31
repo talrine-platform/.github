@@ -1,0 +1,8 @@
+{
+  "name": "Talrine OpenAI PR Review",
+  "description": "使用组织级受限 OPENAI_API_KEY 赠金执行的只读 PR 代码评审（不 checkout 代码、精确提交校验、结果写入 Job Summary）。",
+  "categories": [
+    "Continuous integration",
+    "Security"
+  ]
+}
