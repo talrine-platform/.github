@@ -83,6 +83,8 @@ Talrine 组织级公开默认配置、社区健康文件、可复用安全/质�
 
 Linux x64 上没有 rustup 时，格式检查、Clippy 和测试共用一个按摘要固定的 `rust:1.100.1-slim-trixie` 容器。Runner 需要 Docker，且 Docker 服务须能按相同路径读取检出目录。源码只读，编译产物和工具位于作业容器中。容器不挂载 Docker socket。需要额外系统库、写入源码或启动服务的项目应选择具备相应工具的原生环境。
 
+每个 Docker 构建作业创建独立的 bridge 网络，通过 Docker 内置 DNS 解析域名。执行环境需要创建和删除网络的权限，以及可分配的网段。收尾步骤核对资源 ID 与作业标签，先停止容器，再回收网络。创建网络失败时构建会停止。若执行机异常断电导致收尾步骤未运行，维护人员应核对 `talrine.rust-ci` 标签与作业状态后再处理遗留网络。
+
 仅开启 `run_audit` 时，无 rustup 的 Linux x64 环境只下载 Cargo 1.100.1 和 cargo-audit 0.23.0，校验 SHA-256 后运行。依赖审计要求能访问 RustSec 和 crates.io，索引检查失败会使作业失败。
 
 ### 调用示例（Rust + Next.js 混合仓库）
