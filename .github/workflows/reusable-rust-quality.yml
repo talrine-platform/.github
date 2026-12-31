@@ -119,8 +119,15 @@ jobs:
           if [[ -n "$INPUT_TOOLCHAIN" ]]; then
             export RUSTUP_TOOLCHAIN="$INPUT_TOOLCHAIN"
           fi
-          # Bound the lifetime even if the runner disappears before the cleanup step.
+          # A job-specific bridge uses Docker's embedded DNS even when the default
+          # bridge overlaps the host resolver's subnet. Record its ID before run.
+          job=${tools##*/}
+          docker network create --driver bridge --label "talrine.rust-ci=$job" "$job" > "$tools/network"
+          network=$(cat "$tools/network")
+          [[ "$network" =~ ^[0-9a-f]{64}$ ]] || exit 1
+          # Bound the container lifetime even if the runner disappears.
           docker run --rm --init --detach --cidfile "$tools/cid" --platform linux/amd64 \
+            --network "$network" --label "talrine.rust-ci=$job" \
             --user "$(id -u):$(id -g)" --env HOME=/tmp \
             --mount "type=bind,src=$root,dst=/workspace,readonly" --workdir "/workspace${here#"$root"}" \
             --env http_proxy --env https_proxy --env no_proxy --env HTTP_PROXY --env HTTPS_PROXY --env NO_PROXY \
@@ -131,6 +138,7 @@ jobs:
             rust:1.100.1-slim-trixie@sha256:ad7ede69a91f2774ba938f9beeb7971568f056854f269b7be7b27cfb4d72062e \
             sleep 1800
           cid=$(cat "$tools/cid")
+          [[ "$cid" =~ ^[0-9a-f]{64}$ ]] || exit 1
           docker exec "$cid" rustc +1.100.1 --version | grep -E '^rustc 1\.100\.1 '
           # Preserve separate Actions steps, arguments and exit codes in the same container.
           for tool in rustup rustc cargo; do
@@ -272,10 +280,40 @@ jobs:
 
       - name: Stop job Rust container
         if: always() && steps.runtime.outputs.tools != ''
+        shell: bash
         working-directory: .
         env:
           TOOLS: ${{ steps.runtime.outputs.tools }}
         run: |
-          if [ -s "$TOOLS/cid" ]; then
-            docker stop --timeout 5 "$(cat "$TOOLS/cid")"
+          set -euo pipefail
+          job=${TOOLS##*/}
+          failed=0
+          if [[ -s "$TOOLS/cid" ]]; then
+            cid=$(cat "$TOOLS/cid")
+            if [[ "$cid" =~ ^[0-9a-f]{64}$ ]] &&
+              owner=$(docker container inspect -f '{{index .Config.Labels "talrine.rust-ci"}}' "$cid") &&
+              [[ "$owner" == "$job" ]]; then
+              docker stop --timeout 5 "$cid" || failed=1
+            else
+              echo '::error::Could not verify the Rust job container.'
+              failed=1
+            fi
           fi
+          # Network creation can succeed even if the container never started.
+          if [[ -s "$TOOLS/network" ]]; then
+            network=$(cat "$TOOLS/network")
+            if [[ "$network" =~ ^[0-9a-f]{64}$ ]] &&
+              owner=$(docker network inspect -f '{{index .Labels "talrine.rust-ci"}}' "$network") &&
+              [[ "$owner" == "$job" ]]; then
+              # Docker may still be releasing the endpoint after --rm.
+              for attempt in 1 2 3; do
+                if docker network rm "$network"; then break; fi
+                if [[ "$attempt" == 3 ]]; then exit 1; fi
+                sleep 1
+              done
+            else
+              echo '::error::Could not verify the Rust job network.'
+              failed=1
+            fi
+          fi
+          exit "$failed"
